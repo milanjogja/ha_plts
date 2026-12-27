@@ -1,0 +1,99 @@
+# =====================================================================
+#  PAKET STATUS PLTS UNTUK RUMAH + PENGUMUMAN SUARA DI TABLET (opsional)
+#  Lokasi: /config/packages/status_plts_rumah.yaml
+#
+#  Cocok untuk rumah dengan COS manual PLTS <-> PLN. Banner di kartu tablet berubah:
+#   plts_mati    -> "PLTS mati, pindahkan COS ke PLN"   (tanda mcb_mati_baterai_rendah = on)
+#   hampir_habis -> SOC < 25 %
+#   siap_siang   -> MCB PLTS dinyalakan lagi otomatis hari ini, sebelum 16:00
+#   aman_malam / tetap_pln -> setelah 16:00 pada hari pemulihan (SOC >= 65 % atau belum)
+#   normal       -> kartu memakai status biasa
+#
+#  GANTI:
+#   - sensor.plts_soc_rata_rata      -> sensor SOC baterai Anda
+#   - switch.mcb_plts                -> saklar/MCB pemutus beban PLTS Anda
+#   - notify.mobile_app_TABLET       -> layanan notify aplikasi HA Companion di tablet
+#  Otomasi yang MEMATIKAN MCB saat baterai rendah dan menyalakan tanda
+#  input_boolean.mcb_mati_baterai_rendah dibuat sendiri sesuai sistem Anda.
+#  TTS tablet: Android, aplikasi HA Companion, Google Speech Services + suara Bahasa Indonesia.
+# =====================================================================
+
+input_boolean:
+  mcb_mati_baterai_rendah:
+    name: "MCB PLTS mati karena baterai rendah"
+    icon: mdi:battery-alert-variant-outline
+
+input_datetime:
+  mcb_nyala_otomatis_terakhir:
+    name: "MCB PLTS terakhir dinyalakan otomatis"
+    has_date: true
+    has_time: true
+    initial: "2026-01-01 00:00:00"
+
+script:
+  umumkan_tablet:
+    alias: "Umumkan di tablet (suara)"
+    mode: queued
+    fields:
+      pesan:
+        description: "Kalimat yang diucapkan (diulang 2x)"
+        example: "PLTS mati. Silakan pindahkan COS ke PLN."
+    sequence:
+      - action: notify.mobile_app_TABLET
+        continue_on_error: true
+        data:
+          message: TTS
+          data:
+            tts_text: "Perhatian, perhatian! {{ pesan }} Sekali lagi. {{ pesan }}"
+            media_stream: alarm_stream   # tetap bunyi walau volume media kecil / layar terkunci
+            ttl: 0
+            priority: high
+
+template:
+  - sensor:
+      - name: "Status PLTS untuk Rumah"
+        unique_id: status_plts_untuk_rumah
+        icon: mdi:home-lightning-bolt-outline
+        state: >
+          {% set soc = states('sensor.plts_soc_rata_rata') | float(100) %}
+          {% set ts = state_attr('input_datetime.mcb_nyala_otomatis_terakhir', 'timestamp') %}
+          {% set pulih = ts is number and ts > 0
+               and as_local(as_datetime(ts)).date() == now().date() %}
+          {% if is_state('input_boolean.mcb_mati_baterai_rendah', 'on') %}plts_mati
+          {% elif soc < 25 %}hampir_habis
+          {% elif pulih and now().hour < 16 %}siap_siang
+          {% elif pulih and now().hour < 23 %}{{ 'aman_malam' if soc >= 65 else 'tetap_pln' }}
+          {% else %}normal{% endif %}
+
+automation:
+  - id: plts_rumah_hapus_tanda_mcb_nyala
+    alias: "PLTS Rumah - Hapus tanda saat MCB PLTS nyala"
+    triggers:
+      - trigger: state
+        entity_id: switch.mcb_plts
+        to: "on"
+        for: { seconds: 30 }
+    conditions:
+      - condition: state
+        entity_id: input_boolean.mcb_mati_baterai_rendah
+        state: "on"
+    actions:
+      - action: input_boolean.turn_off
+        target: { entity_id: input_boolean.mcb_mati_baterai_rendah }
+    mode: single
+
+  - id: plts_rumah_umumkan_sore
+    alias: "PLTS Rumah - Pengumuman sore (cukup untuk malam?)"
+    triggers:
+      - trigger: time
+        at: "16:30:00"
+    conditions:
+      - condition: template
+        value_template: "{{ states('sensor.status_plts_untuk_rumah') in ['aman_malam', 'tetap_pln', 'plts_mati'] }}"
+    actions:
+      - action: script.umumkan_tablet
+        data:
+          pesan: >
+            {% if is_state('sensor.status_plts_untuk_rumah', 'aman_malam') %}Baterai cukup. Malam ini aman pakai P L T S.
+            {% else %}Baterai belum cukup. Malam ini tetap pakai P L N.{% endif %}
+    mode: single

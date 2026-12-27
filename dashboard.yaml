@@ -1,0 +1,45 @@
+# Contoh dashboard (Settings -> Dashboards -> Add dashboard -> buka -> ⋮ -> Raw configuration editor)
+# Ganti entity di bawah sesuai sistem Anda. Opsi yang tidak diisi memakai nilai bawaan di kartu.
+views:
+  - title: Rumah
+    path: rumah
+    type: panel            # kartu memenuhi layar
+    cards:
+      - type: custom:tablet-plts-card
+        entities:
+          bat: sensor.plts_daya_baterai            # W, + mengisi / - dipakai
+          rumah: sensor.plts_daya_rumah            # W beban rumah
+          soc: sensor.plts_soc_rata_rata           # %
+          soc1: sensor.baterai1_soc
+          soc2: sensor.baterai2_soc
+          max1: sensor.baterai1_sel_max_v
+          min1: sensor.baterai1_sel_min_v
+          d1: sensor.baterai1_sel_delta_mv
+          t1: sensor.baterai1_suhu_max
+          max2: sensor.baterai2_sel_max_v
+          min2: sensor.baterai2_sel_min_v
+          d2: sensor.baterai2_sel_delta_mv
+          t2: sensor.baterai2_suhu_max
+          invV: sensor.inverter_tegangan_output
+          invT: sensor.inverter_suhu
+          mcbPlts: switch.mcb_plts
+          plnW: sensor.mcb_pln_daya                # opsional, untuk deteksi "pakai PLN"
+          pvHari: sensor.pv_energi_hari_ini        # kWh
+          rumahHari: sensor.rumah_energi_hari_ini  # kWh
+          casHari: sensor.baterai_cas_hari_ini     # kWh
+          buangHari: sensor.baterai_buang_hari_ini # kWh
+          cuaca: weather.cuaca_bmkg                # dari packages/bmkg_cuaca.yaml
+          cuacaMet: weather.forecast_home          # cadangan
+          statusRumah: sensor.status_plts_untuk_rumah
+          # pompa: switch.pompa_air                # opsional: tombol pompa 10 menit
+          # timer: timer.pompa_air
+        kontrol:                                   # tombol alat rumah (maks ±5)
+          - { id: switch.kipas_ruang_tamu, nama: "Kipas R. Tamu", ikon: fan }
+          - { id: light.lampu_ruang_tamu, nama: "Lampu R. Tamu", ikon: bulb }
+          - { id: switch.dispenser, nama: "Dispenser", ikon: cup, daya: sensor.dispenser_power }
+        opsi:
+          rugiTetap: 35      # W, konsumsi diam inverter
+          rugiPersen: 1.5    # % dari beban
+          mpptPersen: 0      # % rugi MPPT (isi ±3 kalau PV lewat MPPT inverter)
+          bebanMaks: 3000    # W, ujung kanan jarum gauge
+# Untuk tablet tanpa header/sidebar bisa pakai HACS "kiosk-mode" (opsional).

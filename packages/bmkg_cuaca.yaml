@@ -1,0 +1,127 @@
+# =====================================================================
+#  PAKET CUACA BMKG untuk Home Assistant (tanpa integrasi pihak ketiga)
+#  Lokasi: /config/packages/bmkg_cuaca.yaml
+#  Sumber: BMKG - data terbuka  https://www.bmkg.go.id/publik/cuaca/{adm4}
+#
+#  GANTI 2 hal:
+#   1. KODE_ADM4  -> kode kelurahan/desa Anda (format xx.xx.xx.xxxx).
+#      Cari di https://www.bmkg.go.id/cuaca/prakiraan-cuaca (pilih desa, lihat angka di URL),
+#      atau daftar kode wilayah Kemendagri (Permendagri kode wilayah).
+#   2. (opsional) nama sensor/weather di bawah.
+#  Hasil: weather.cuaca_bmkg  (mendukung get_forecasts hourly/daily)
+#  Prakiraan 3 hari tiap 3 jam, BMKG memperbarui 2x sehari -> diambil tiap 1 jam.
+#  Butuh: packages aktif (homeassistant: packages: !include_dir_named packages)
+# =====================================================================
+
+# command_line + curl (curl tersedia di HAOS)
+command_line:
+  - sensor:
+      name: "BMKG Lokal"
+      unique_id: bmkg_lokal
+      icon: mdi:weather-partly-rainy
+      command: "curl -sL --max-time 25 https://www.bmkg.go.id/publik/cuaca/KODE_ADM4"
+      command_timeout: 30
+      scan_interval: 3600
+      value_template: >
+        {% set c = value_json.data[0].cuaca | sum(start=[]) %}
+        {% set ns = namespace(d=c[0].weather_desc) %}
+        {% for x in c %}
+          {% if as_timestamp(x.utc_datetime | replace(' ', 'T') ~ '+00:00') <= now().timestamp() + 5400 %}
+            {% set ns.d = x.weather_desc %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.d }}
+      json_attributes:
+        - lokasi
+        - data
+
+template:
+  - weather:
+      - name: "Cuaca BMKG Lokal"
+        unique_id: cuaca_bmkg_lokal
+        temperature_unit: "°C"
+        wind_speed_unit: "km/h"
+        attribution_template: "Sumber: BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)"
+        condition_template: >
+          {% set d = state_attr('sensor.bmkg_lokal', 'data') %}
+          {% if not d %}unavailable{% else %}
+          {% set c = d[0].cuaca | sum(start=[]) %}
+          {% set ns = namespace(x=c[0]) %}
+          {% for x in c %}{% if as_timestamp(x.utc_datetime | replace(' ', 'T') ~ '+00:00') <= now().timestamp() + 5400 %}{% set ns.x = x %}{% endif %}{% endfor %}
+          {% set k = ns.x.weather | int(3) %}
+          {% set peta = {0: 'sunny', 1: 'sunny', 2: 'partlycloudy', 3: 'cloudy', 4: 'cloudy', 5: 'fog',
+                         10: 'fog', 45: 'fog', 60: 'rainy', 61: 'rainy', 63: 'pouring', 80: 'rainy',
+                         95: 'lightning-rainy', 97: 'lightning-rainy'} %}
+          {% set kond = peta.get(k, 'cloudy') %}
+          {{ 'clear-night' if kond == 'sunny' and not is_state('sun.sun', 'above_horizon') else kond }}
+          {% endif %}
+        temperature_template: >
+          {% set d = state_attr('sensor.bmkg_lokal', 'data') %}
+          {% if d %}{% set c = d[0].cuaca | sum(start=[]) %}{% set ns = namespace(x=c[0]) %}
+          {% for x in c %}{% if as_timestamp(x.utc_datetime | replace(' ', 'T') ~ '+00:00') <= now().timestamp() + 5400 %}{% set ns.x = x %}{% endif %}{% endfor %}
+          {{ ns.x.t }}{% endif %}
+        humidity_template: >
+          {% set d = state_attr('sensor.bmkg_lokal', 'data') %}
+          {% if d %}{% set c = d[0].cuaca | sum(start=[]) %}{% set ns = namespace(x=c[0]) %}
+          {% for x in c %}{% if as_timestamp(x.utc_datetime | replace(' ', 'T') ~ '+00:00') <= now().timestamp() + 5400 %}{% set ns.x = x %}{% endif %}{% endfor %}
+          {{ ns.x.hu }}{% endif %}
+        cloud_coverage_template: >
+          {% set d = state_attr('sensor.bmkg_lokal', 'data') %}
+          {% if d %}{% set c = d[0].cuaca | sum(start=[]) %}{% set ns = namespace(x=c[0]) %}
+          {% for x in c %}{% if as_timestamp(x.utc_datetime | replace(' ', 'T') ~ '+00:00') <= now().timestamp() + 5400 %}{% set ns.x = x %}{% endif %}{% endfor %}
+          {{ ns.x.tcc }}{% endif %}
+        wind_speed_template: >
+          {% set d = state_attr('sensor.bmkg_lokal', 'data') %}
+          {% if d %}{% set c = d[0].cuaca | sum(start=[]) %}{% set ns = namespace(x=c[0]) %}
+          {% for x in c %}{% if as_timestamp(x.utc_datetime | replace(' ', 'T') ~ '+00:00') <= now().timestamp() + 5400 %}{% set ns.x = x %}{% endif %}{% endfor %}
+          {{ ns.x.ws }}{% endif %}
+        wind_bearing_template: >
+          {% set d = state_attr('sensor.bmkg_lokal', 'data') %}
+          {% if d %}{% set c = d[0].cuaca | sum(start=[]) %}{% set ns = namespace(x=c[0]) %}
+          {% for x in c %}{% if as_timestamp(x.utc_datetime | replace(' ', 'T') ~ '+00:00') <= now().timestamp() + 5400 %}{% set ns.x = x %}{% endif %}{% endfor %}
+          {{ ns.x.wd_deg }}{% endif %}
+        # Prakiraan per 3 jam (dipakai sebagai "hourly")
+        forecast_hourly_template: >
+          {% set d = state_attr('sensor.bmkg_lokal', 'data') %}
+          {% set ns = namespace(f=[]) %}
+          {% if d %}
+          {% set peta = {0: 'sunny', 1: 'sunny', 2: 'partlycloudy', 3: 'cloudy', 4: 'cloudy', 5: 'fog',
+                         10: 'fog', 45: 'fog', 60: 'rainy', 61: 'rainy', 63: 'pouring', 80: 'rainy',
+                         95: 'lightning-rainy', 97: 'lightning-rainy'} %}
+          {% for x in d[0].cuaca | sum(start=[]) %}
+            {% set jam = x.local_datetime[11:13] | int(12) %}
+            {% set kond = peta.get(x.weather | int(3), 'cloudy') %}
+            {% set kond = 'clear-night' if kond == 'sunny' and (jam >= 18 or jam < 6) else kond %}
+            {% set ns.f = ns.f + [{
+                 'datetime': x.utc_datetime | replace(' ', 'T') ~ '+00:00',
+                 'condition': kond, 'temperature': x.t, 'humidity': x.hu,
+                 'cloud_coverage': x.tcc, 'wind_speed': x.ws, 'wind_bearing': x.wd_deg}] %}
+          {% endfor %}
+          {% endif %}
+          {{ ns.f }}
+        # Harian: suhu maks/min, kondisi = yang terburuk pukul 06-18
+        forecast_daily_template: >
+          {% set d = state_attr('sensor.bmkg_lokal', 'data') %}
+          {% set ns = namespace(f=[]) %}
+          {% if d %}
+          {% set peta = {0: 'sunny', 1: 'sunny', 2: 'partlycloudy', 3: 'cloudy', 4: 'cloudy', 5: 'fog',
+                         10: 'fog', 45: 'fog', 60: 'rainy', 61: 'rainy', 63: 'pouring', 80: 'rainy',
+                         95: 'lightning-rainy', 97: 'lightning-rainy'} %}
+          {% set urut = ['sunny', 'partlycloudy', 'cloudy', 'fog', 'rainy', 'pouring', 'lightning-rainy'] %}
+          {% set c = d[0].cuaca | sum(start=[]) %}
+          {% for tgl in c | map(attribute='local_datetime') | map('truncate', 10, true, '', 0) | unique %}
+            {% set hari = c | selectattr('local_datetime', 'search', '^' ~ tgl) | list %}
+            {% set siang = hari | selectattr('local_datetime', 'search', ' (0[6-9]|1[0-7]):') | list %}
+            {% set ns2 = namespace(i=0) %}
+            {% for x in (siang if siang else hari) %}
+              {% set i = urut.index(peta.get(x.weather | int(3), 'cloudy')) %}
+              {% if i > ns2.i %}{% set ns2.i = i %}{% endif %}
+            {% endfor %}
+            {% set ns.f = ns.f + [{
+                 'datetime': tgl ~ 'T00:00:00+07:00', 'condition': urut[ns2.i],
+                 'temperature': hari | map(attribute='t') | max,
+                 'templow': hari | map(attribute='t') | min,
+                 'humidity': (hari | map(attribute='hu') | sum / hari | length) | round(0)}] %}
+          {% endfor %}
+          {% endif %}
+          {{ ns.f }}
