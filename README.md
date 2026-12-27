@@ -14,6 +14,10 @@ Dibuat supaya **orang rumah yang awam** langsung paham: aman atau tidak, listrik
 - Saran pemakaian otomatis, misalnya "waktu bagus untuk mesin cuci".
 - Tombol kontrol alat rumah, dan tombol pompa 10 menit (opsional).
 
+![Tampilan di tablet 8 inci](docs/screenshot.jpg)
+
+*Foto layar tablet 8" (1280×800), malam hari saat listrik dari baterai.*
+
 Bahasa tampilan: Indonesia. Tanpa library tambahan dan tanpa HACS. Cukup satu file JavaScript.
 
 ## Isi folder
